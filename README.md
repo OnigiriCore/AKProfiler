@@ -1,5 +1,18 @@
 # AK Profiler
 
+[![Public regression](https://github.com/OnigiriCore/AKProfiler/actions/workflows/regression.yml/badge.svg?branch=main)](https://github.com/OnigiriCore/AKProfiler/actions/workflows/regression.yml)
+
+**From raw dsPIC33AK logs to cycle budgets, IRQ timelines and regression checks.**
+
+[Quick start](#first-run) · [Compare builds](#regression-and-external-estimates) · [Frame format](#input-contract)
+
+| Window | Median cycles | p95 | Maximum | Median at 200 MHz |
+|---|---:|---:|---:|---:|
+| 1 | 320 | 324 | 324 | 1.60 µs |
+| 2 | 528 | 532 | 532 | 2.64 µs |
+
+Synthetic output from `node ak.js demo`. Open [index.html](index.html) locally to explore the same data with the GUI.
+
 Offline dsPIC33AK performance analysis. One parser powers the command
 line and the included local GUI. No packages, account or network required.
 Use Node.js 22+ or a recent browser. All examples are synthetic.
@@ -28,6 +41,8 @@ Inspect signed waveforms, trigger location and nested IRQ durations. Select
 a baseline log or prediction JSON to compare. Web Serial at 115200 is
 optional and needs a supported secure context and user-selected port.
 Stop after a complete frame and use **Save log** to retain the raw text.
+Selecting a new file or serial port clears the previous export. Save your
+log first. A disconnect preserves any text already received for inspection.
 Only connect a device you intend to open. This tool sends no commands.
 
 ## Regression and external estimates
@@ -75,7 +90,7 @@ Each payload starts with four opaque key words, clock Hz, simulation flag
 
 Only these layouts are accepted. Validate producer compatibility before
 using recorded data. Tests cover synthetic frames, CRC, rollover, IRQ
-nesting, comparison gates, CLI processes and a GUI DOM test double.
+nesting, comparison gates, CLI processes and a GUI DOM test double. CI also exercises the GUI in headless Chrome.
 Board compatibility, physical timing and serial I/O require separate checks.
 Keep captures, user predictions, hardware IDs and generated reports out of Git.
 
