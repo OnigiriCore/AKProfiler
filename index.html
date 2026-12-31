@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AK Profiler · Workbench</title>
+<style>
+:root{font:16px system-ui,sans-serif;color:#182b36;background:#f3f6f8}
+body{margin:auto;max-width:1060px;padding:3vw}
+header,nav,.line{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between}h1{letter-spacing:-.04em}h2{font-size:1.1rem}
+small{font:600 .8rem monospace;letter-spacing:.08em;color:#096c60}
+section{background:white;margin:18px 0;border:1px solid #d9e2ea;border-radius:12px;padding:0 20px 20px;overflow:auto}
+button,.pick{font:600 .9rem system-ui;border:1px solid #b2c6d1;background:white;padding:10px 16px;border-radius:7px;color:#183c52;cursor:pointer}
+.pick{background:#096c60;color:white}.pick:focus-within,button:focus{outline:3px solid #e39925}
+.pick input{width:1px;position:absolute;opacity:0}input,select{padding:6px;max-width:100%}
+button:disabled{opacity:.5}table{font: .93rem monospace;border-collapse:collapse;width:100%;text-align:right}
+td,th{padding:10px 8px;border-bottom:1px solid #e0e9ec;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}th{background:#f0f5f7}
+.negative{color:#ac3518}canvas{width:100%;display:block;background:#102d3a;border-radius:7px}
+#status{overflow-wrap:anywhere}a{color:#096c60}
+</style>
+<header><h1>AK Profiler</h1><small>dsPIC33AK / OFFLINE</small></header>
+<nav>
+<label class="pick">Open log<input type="file" id="file"></label>
+<button id="demo">Synthetic example</button>
+<button id="start">Start serial</button><button id="stop" disabled>Stop</button>
+<button id="save" disabled>Save log</button>
+</nav>
+<p role="status" id="status">Open a local log or try the example. Data stays in this browser.</p>
+<main id="view" hidden>
+<section><h2>Current run</h2><div id="source"></div></section>
+<section><h2>PMU windows</h2>
+<table><thead><tr><th>Window</th><th>N</th><th>Median</th><th>P95</th><th>Worst</th><th>µs median</th><th>CPI</th></tr></thead><tbody id="windows"></tbody></table>
+<h2>Event totals · empty window subtracted</h2><table id="events"></table>
+</section>
+<section><h2>Regression</h2>
+<div class="line"><label>Baseline log or prediction JSON <input type="file" id="base"></label>
+<label>Limit % <input type="number" id="limit" min="0" step="any" value="5"></label>
+<button id="compare">Compare</button></div><p id="result" role="status"></p>
+<table id="diff"></table></section>
+<section id="trace" hidden><h2>Waveform and interrupts</h2>
+<div class="line"><label>Trace <select id="frame"></select></label><label>Channel <select id="channel"></select></label>
+<p id="range"></p></div>
+<canvas width="1000" height="210" id="plot" aria-label="Values in teal, trigger in amber"></canvas>
+<h2>Interrupt intervals · inclusive</h2><table id="irqs"></table></section>
+</main>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</html>
