@@ -72,7 +72,7 @@ test('CLI stdin, compare, predictions and status codes', t => {
   assert.equal(cli('garbage','analyze','-').status,2);
   assert.equal(cli(log,'compare','-',base,'NaN').status,2);
 });
-test('offline UI controls and rendering with a DOM test double', async () => {
+function ui(navigator={}) {
   const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const ids = new Map();
   const ctx = {clearRect(){},moveTo(){},lineTo(){},stroke(){},beginPath(){},fillRect(){}};
@@ -81,10 +81,14 @@ test('offline UI controls and rendering with a DOM test double', async () => {
       replaceChildren(...items){this.children=items; this.value=items[0]?.value;}};
   }
   for (const [,id] of html.matchAll(/id="(\w+)"/g)) ids.set(id,element());
-  const context = vm.createContext({navigator:{},Option:function(label,v){this.value=v;},
+  const context = vm.createContext({navigator,TextDecoder,Option:function(label,v){this.value=v;},
     document:{getElementById:id=>ids.get(id),createElement:element}});
   for (const file of ['core.js','app.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),context);
+  return id => ids.get(id);
+}
+test('offline UI controls and rendering with a DOM test double', async () => {
+  const ids = {get:ui()};
   ids.get('demo').onclick();
   assert.equal(ids.get('view').hidden,false);
   assert.equal(ids.get('windows').children.length,2);
@@ -95,4 +99,42 @@ test('offline UI controls and rendering with a DOM test double', async () => {
   assert.equal(ids.get('result').textContent,'Regression detected');
   await ids.get('file').onchange({target:{files:[{text:async()=>'bad'}]}});
   assert.equal(ids.get('view').hidden,true);
+});
+test('late file reads and stale comparisons cannot replace newer results', async () => {
+  const get = ui();
+  get('demo').onclick();
+  get('limit').valueAsNumber = 5;
+  let resolve;
+  const delayed = {text:() => new Promise(done => {resolve=done;})};
+  get('base').files = [delayed];
+  const slow = get('compare').onclick();
+  get('base').files = [{text:async()=>AK.demo(240)}];
+  await get('compare').onclick();
+  resolve(log);
+  await slow;
+  assert.equal(get('result').textContent,'Regression detected');
+  const open = file => get('file').onchange({target:{files:[file]}});
+  const pending = open(delayed);
+  assert.equal(get('view').hidden,true);
+  await open({text:async()=>AK.demo(410)});
+  resolve(AK.demo(300));
+  await pending;
+  assert.equal(get('windows').children[0].children[2].textContent,410);
+});
+test('unexpected serial end keeps raw data without showing a passing run', async () => {
+  for (const throws of [true,false]) {
+    let count=0;
+    const reader = {releaseLock(){}, async read(){
+      if (!count++) return {value:Buffer.from(log),done:false};
+      if (throws) throw Error('disconnected');
+      return {done:true};
+    }};
+    const port = {async open(){},async close(){},readable:{getReader:()=>reader}};
+    const get = ui({serial:{requestPort:async()=>port}});
+    get('demo').onclick();
+    await get('start').onclick();
+    assert.equal(get('view').hidden,true);
+    assert.equal(get('save').disabled,false);
+    assert.equal(get('start').disabled,false);
+  }
 });

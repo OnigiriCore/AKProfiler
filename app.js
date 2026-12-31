@@ -2,6 +2,7 @@
 'use strict';
 const el = id => document.getElementById(id);
 let run, capture = '', reader;
+let loadVersion = 0, comparisonVersion = 0, stopRequested = false;
 function table(id, rows, headings) {
   const t = el(id);
   t.replaceChildren();
@@ -57,14 +58,23 @@ function traceChange() {
   draw();
 }
 function resetComparison() {
+  comparisonVersion++;
   el('result').textContent = '';
   el('diff').replaceChildren();
 }
-function show(text) {
-  capture = text;
-  el('save').disabled = !text;
+function invalidate() {
+  loadVersion++;
+  run = undefined;
   el('view').hidden = true;
   resetComparison();
+}
+function keepRaw(text) {
+  capture = text;
+  el('save').disabled = !text;
+}
+function show(text) {
+  invalidate();
+  keepRaw(text);
   try {
     run = AK.analyze(text);
     const {key,sim,hz} = run.source;
@@ -87,22 +97,35 @@ el('channel').onchange = draw;
 el('demo').onclick = () => show(AK.demo());
 el('file').onchange = async e => {
   const file = e.target.files[0];
-  if (file) show(await file.text());
+  if (!file) return;
+  invalidate();
+  const version = loadVersion;
+  el('status').textContent = 'Reading file…';
+  try {
+    const text = await file.text();
+    if (version === loadVersion) show(text);
+  } catch (e) {
+    if (version === loadVersion) el('status').textContent = e.message;
+  }
 };
 el('base').onchange = el('limit').oninput = resetComparison;
 el('compare').onclick = async () => {
   resetComparison();
+  const version = comparisonVersion;
   try {
     const file = el('base').files[0];
     if (!file) throw Error('Choose a baseline or prediction first');
     const data = await file.text();
+    if (version !== comparisonVersion) return;
     const ref = data.trim().startsWith('{') ? JSON.parse(data) : AK.analyze(data);
     const result = AK.compare(run,ref,el('limit').valueAsNumber);
     el('result').className = result.failed ? 'negative' : '';
     el('result').textContent = result.failed ? 'Regression detected' : 'Within limit';
     table('diff',result.deltas.map(d => [d.id,d.expected,d.actual,d.delta,d.percent.toFixed(2)]),
           ['ID','Expected','Measured','Δ cycles','Δ %']);
-  } catch (e) { el('result').textContent = e.message; }
+  } catch (e) {
+    if (version === comparisonVersion) el('result').textContent = e.message;
+  }
 };
 el('save').onclick = () => {
   const a = document.createElement('a');
@@ -112,7 +135,10 @@ el('save').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href),1000);
 };
 el('start').disabled = !navigator.serial;
-el('stop').onclick = () => reader?.cancel();
+el('stop').onclick = () => {
+  stopRequested = true;
+  return reader?.cancel();
+};
 el('start').onclick = async () => {
   let port, data = '';
   el('start').disabled = true;
@@ -120,25 +146,37 @@ el('start').onclick = async () => {
     port = await navigator.serial.requestPort();
     await port.open({baudRate:115200});
     reader = port.readable.getReader();
+    stopRequested = false;
+    invalidate();
+    el('file').disabled = el('demo').disabled = true;
     el('stop').disabled = false;
-    el('view').hidden = true;
     el('status').textContent = 'Reading serial data…';
     const decoder = new TextDecoder();
     while (true) {
       const {value,done} = await reader.read();
-      if (done) break;
+      if (done) {
+        if (!stopRequested) throw Error('Serial stream ended unexpectedly');
+        break;
+      }
       data += decoder.decode(value,{stream:true});
       el('status').textContent = data.length + ' characters received';
-      if (data.length > 8*1024*1024) break;
+      if (data.length > 8*1024*1024) {
+        await reader.cancel();
+        throw Error('Capture exceeds 8 MiB');
+      }
     }
     show(data + decoder.decode());
   } catch (e) {
-    show(data);
+    if (reader) {
+      invalidate();
+      if (data) keepRaw(data);
+    }
     el('status').textContent = e.message;
   } finally {
     reader?.releaseLock();
     reader = null;
     el('stop').disabled = true;
+    el('file').disabled = el('demo').disabled = false;
     el('start').disabled = false;
     if (port?.readable) await port.close();
   }

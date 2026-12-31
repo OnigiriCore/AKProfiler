@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Offline GUI smoke test</title>
+<output id="out">Pending</output>
+<iframe title="AK Profiler" width="1200" height="1000"></iframe>
+<script>
+'use strict';
+const frame = document.querySelector('iframe');
+frame.onload = async () => {
+  const doc = frame.contentDocument;
+  const get = id => doc.getElementById(id);
+  function check(value, label) {
+    if (!value) throw Error(label);
+  }
+  try {
+    get('demo').click();
+    check(!get('view').hidden, 'No synthetic report');
+    check(get('windows').rows[0].cells[2].textContent === '320', 'Wrong median');
+    check(get('irqs').rows[1].cells[3].textContent === '224', 'Wrong IRQ');
+    const ctx = get('plot').getContext('2d');
+    check(ctx.getImageData(0,0,1000,210).data.some(x => x), 'Empty plot');
+    const transfer = new DataTransfer();
+    const source = {key:'00000001000000020000000300000004',hz:200000000,sim:1};
+    const windows = [{id:1,median:240},{id:2,median:528}];
+    transfer.items.add(new File([JSON.stringify({source,windows})],'reference.json'));
+    get('base').files = transfer.files;
+    await get('compare').onclick();
+    check(get('result').textContent === 'Regression detected', 'Regression missed');
+    document.getElementById('out').textContent = 'AK_BROWSER_OK';
+  } catch (error) {
+    document.getElementById('out').textContent = 'Failure: ' + error.message;
+  }
+};
+frame.src = 'index.html';
+</script>

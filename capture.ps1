@@ -5,6 +5,7 @@ param(
     [ValidateRange(1,3600)][int]$Seconds = 30
 )
 $ErrorActionPreference = 'Stop'
+$OutputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 $serial = [System.IO.Ports.SerialPort]::new($Port,115200)
 $serial.ReadTimeout = 200
 $serial.DtrEnable = $true
