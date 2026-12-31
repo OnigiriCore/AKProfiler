@@ -64,6 +64,7 @@ function resetComparison() {
 }
 function invalidate() {
   loadVersion++;
+  keepRaw('');
   run = undefined;
   el('view').hidden = true;
   resetComparison();
@@ -144,11 +145,11 @@ el('start').onclick = async () => {
   el('start').disabled = true;
   try {
     port = await navigator.serial.requestPort();
+    invalidate();
+    el('file').disabled = el('demo').disabled = true;
     await port.open({baudRate:115200});
     reader = port.readable.getReader();
     stopRequested = false;
-    invalidate();
-    el('file').disabled = el('demo').disabled = true;
     el('stop').disabled = false;
     el('status').textContent = 'Reading serial data…';
     const decoder = new TextDecoder();
