@@ -1,0 +1,9 @@
+*.log
+*.csv
+*.json
+*.hex
+*.elf
+*.bin
+*.zip
+node_modules/
+captures/
