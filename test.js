@@ -72,16 +72,18 @@ test('CLI stdin, compare, predictions and status codes', t => {
   assert.equal(cli('garbage','analyze','-').status,2);
   assert.equal(cli(log,'compare','-',base,'NaN').status,2);
 });
-function ui(navigator={}) {
+function ui(navigator={}, saved=[]) {
   const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const ids = new Map();
   const ctx = {clearRect(){},moveTo(){},lineTo(){},stroke(){},beginPath(){},fillRect(){}};
   function element() {
-    return {children:[],files:[],getContext:()=>ctx,append(node){this.children.push(node);},
+    return {click(){},children:[],files:[],getContext:()=>ctx,append(node){this.children.push(node);},
       replaceChildren(...items){this.children=items; this.value=items[0]?.value;}};
   }
   for (const [,id] of html.matchAll(/id="(\w+)"/g)) ids.set(id,element());
-  const context = vm.createContext({navigator,TextDecoder,Option:function(label,v){this.value=v;},
+  const context = vm.createContext({navigator,TextDecoder,Blob,
+    URL:{createObjectURL(blob){saved.push(blob);return 'blob:test';},revokeObjectURL(){}},
+    setTimeout:fn=>fn(),Option:function(label,v){this.value=v;},
     document:{getElementById:id=>ids.get(id),createElement:element}});
   for (const file of ['core.js','app.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),context);
@@ -137,4 +139,34 @@ test('unexpected serial end keeps raw data without showing a passing run', async
     assert.equal(get('save').disabled,false);
     assert.equal(get('start').disabled,false);
   }
+});
+test('serial capture clears previous log and saves only newly received bytes', async () => {
+  for (const data of ['', 'AKP1:partial']) {
+    let sent = false;
+    const saved = [];
+    const reader = {releaseLock(){}, async read(){
+      if (sent || !data) throw Error('disconnected');
+      sent = true;
+      return {value:Buffer.from(data),done:false};
+    }};
+    const port = {async open(){},async close(){},readable:{getReader:()=>reader}};
+    const get = ui({serial:{requestPort:async()=>port}},saved);
+    get('demo').onclick();
+    await get('start').onclick();
+    assert.equal(get('status').textContent,'disconnected');
+    assert.equal(get('save').disabled,!data);
+    if (data) {
+      get('save').onclick();
+      assert.equal(await saved[0].text(),data);
+    }
+  }
+});
+test('unreadable file cannot leave the previous log available for export', async () => {
+  const get = ui();
+  get('demo').onclick();
+  const file = {text:async()=>{throw Error('unreadable');}};
+  await get('file').onchange({target:{files:[file]}});
+  assert.equal(get('status').textContent,'unreadable');
+  assert.equal(get('save').disabled,true);
+  assert.equal(get('view').hidden,true);
 });
